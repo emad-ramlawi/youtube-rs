@@ -1,0 +1,133 @@
+# YouTube
+
+A minimal Linux Rust window that opens `https://www.youtube.com/` using the system
+WebKitGTK 6.0 engine on GTK4. One window, one webview, native Wayland/X11 support, no tabs or
+address bar. Launch it from a terminal; the player itself is a graphical window.
+
+## Build and run
+
+On CachyOS / Arch, the build/runtime dependencies are:
+
+```sh
+sudo pacman -S --needed rust pkgconf gtk4 webkitgtk-6.0 gst-plugins-good gst-plugins-bad gst-libav
+cargo build --release --locked
+./target/release/youtube
+```
+
+The dependencies above are already present on the development machine. For Intel
+GPU video decoding, install `intel-media-driver` if it is missing. GPU drivers
+depend on your hardware; the Rust executable reuses system libraries.
+
+## Install to desktop
+
+```sh
+cargo build --release --locked
+./target/release/youtube --install
+```
+
+No sudo is needed. This copies the executable to `~/.local/bin/youtube`, adds
+YouTube to your application menu and Desktop folder, and installs the custom
+red-and-charcoal video-player SVG icon. The configured XDG Desktop folder and
+`$XDG_DATA_HOME` are respected. Run `--install` again after rebuilding to update.
+The installed executable runs independently of this source folder; it still
+requires the system libraries listed above. Installation preserves login data.
+Desktop shortcuts reference a rendered PNG by its full path; the SVG is installed
+alongside it. The installer refreshes the desktop application database and KDE's
+application cache when their tools are available. If updating an earlier install,
+close the app, rerun `--install` from the rebuilt release binary, and reopen from
+the application menu. Direct window launches also load the embedded icon; Wayland
+taskbar icons use the installed application-menu entry and matching program ID.
+A reboot is not normally needed.
+
+## Remember the last page
+
+The app automatically reopens the last YouTube page, including video, playlist
+and search URLs. The plain-text URL is saved as
+`~/.local/share/youtube/last-url` (or `$XDG_DATA_HOME/youtube/last-url`) as the
+page URL changes. Missing or invalid state opens the YouTube home page.
+Google login, account redirects and consent URLs do not replace the saved page.
+When a window closes (close button, Ctrl+W or Ctrl+Q) on a video, the app asks the
+player for its current time and saves the URL with YouTube's start time, like
+**Copy video URL at current time** (`…watch?v=ID&t=754s`), so the next launch resumes
+there; press play to continue. If the page does not answer within 0.5 s the window
+closes anyway with the plain URL. Logging out or killing the app skips this step.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| Ctrl+W | Close current window |
+| Ctrl+Q | Quit (all windows) |
+| Ctrl+R / F5 | Reload |
+| Alt+Left / Alt+Right | Back / forward |
+| Alt+Home | YouTube home |
+| F11 | Toggle window fullscreen |
+| YouTube's normal shortcuts | Video controls, including `f`, `k`, arrows |
+
+`./target/release/youtube --help` prints usage without opening a window.
+
+## Acceleration and resource use
+
+The application requests GPU compositing. Hardware video decoding is selected by
+WebKit/GStreamer when the GPU, driver, codec and stream permit it; software fallback
+is possible. A GPU-rendered window alone does not prove hardware video decoding.
+
+Check available decoders and your driver:
+
+```sh
+vainfo
+gst-inspect-1.0 va
+```
+
+To investigate actual decoder selection, launch with GStreamer diagnostics, play
+a video, and inspect the log for an active hardware decoder such as `vah264dec`,
+`vavp9dec`, or `vaav1dec`:
+
+```sh
+GST_DEBUG='va*:5,decodebin*:4' ./target/release/youtube 2> /tmp/youtube-gstreamer.log
+```
+
+YouTube's JavaScript, media and WebKit subprocesses account for most resource use.
+The release binary's size excludes shared GTK/WebKit libraries. See
+[DEVELOPMENT.md](DEVELOPMENT.md) for decisions and measured verification results.
+
+On the development machine, test builds played YouTube video with the Intel GPU's
+video engine active (VA-API decoding, DMA-BUF output), on both the original GTK3
+build and the current GTK4/WebKitGTK 6 build. The stripped executable is about
+**480 KiB**. While playing a video, the WebKit page process used roughly
+**0.9 GiB PSS**; YouTube itself has a substantial memory footprint. These are
+single snapshots, not controlled benchmarks.
+
+## Storage and scope
+
+- Data and cookies: `$XDG_DATA_HOME/youtube`, default `~/.local/share/youtube`.
+- Last page: `last-url` inside the data directory. Delete it to reopen the home page.
+- Disk cache: `$XDG_CACHE_HOME/youtube`, default `~/.cache/youtube`.
+- HTTPS documents on `youtube.com` and its subdomains can open, along with
+  `accounts.google.com` and `consent.google.com` for sign-in. Media and other
+  subresources load from YouTube's usual CDN domains.
+- External navigation and downloads are blocked. **Open Link in New Window** (right-click)
+  and YouTube links that ask for a new window open another app window, sharing the same
+  login and settings. Only allowed YouTube/Google sign-in URLs can open one,
+  and script popups without a click are still blocked. The last page navigated in any
+  window is the one reopened at the next launch.
+- No ad or tracker blocking: the app loads YouTube unmodified (YouTube Premium removes
+  ads on the account side).
+- Service workers are disabled. YouTube's worker only serves offline/push features and
+  otherwise keeps an extra ~100 MiB WebKit process alive.
+- Sign in using YouTube's **Sign in** button and complete Google's account flow
+  in the same window. Account cookies persist in the app's own profile between
+  launches; your regular browser's login is separate.
+- This is a Linux application, using GTK4 and the WebKitGTK 6.0 API (2.50 or newer).
+
+Google can reject embedded-browser authentication with a browser-support error;
+allowing the login hosts cannot guarantee Google will accept every account or
+authentication method. See [Google's embedded-browser guidance](https://developers.google.com/identity/siwg/best-practices).
+
+## Development checks
+
+```sh
+cargo fmt --check
+cargo test --locked
+cargo clippy --all-targets --locked -- -D warnings
+```

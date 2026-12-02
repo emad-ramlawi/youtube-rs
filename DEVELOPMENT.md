@@ -461,3 +461,22 @@ if the page does not answer. Ctrl+Q closes every window (so each saves) instead 
 
 `cargo update` (5 patch updates). fmt, strict Clippy, tests (4 passed), release build
 and `--install` passed.
+
+### Freeze resolved — 2026-12-02
+
+With the ad filter removed, the user reports the freeze is gone. Conclusion: the
+content-blocker rules (blocked ad endpoints and/or hidden ad elements) left YouTube's
+page in a state where an invisible element captured most pointer input after playback
+started (only masthead controls stayed clickable). No WebKit, GTK, driver or input
+method workaround is needed.
+
+## Repository — 2026-12-02
+
+- Published as `youtube-rs` (SHA-256 object format) at
+  `git@github.com:emad-ramlawi/youtube-rs.git`. Commits use the GitHub no-reply address.
+- README states the project is unofficial and not affiliated with Google/YouTube;
+  LICENSE copyright set to emad-ramlawi. Licenses checked: the app is MIT; all 71 Rust
+  crates are MIT/Apache-2.0/Unlicense/Unicode; WebKitGTK, GTK4, GLib, libsoup and
+  GStreamer are LGPL/BSD system libraries linked dynamically and not redistributed.
+- Secret scan before the first push: no credentials, tokens or keys; user data
+  (cookies, `last-url`) lives in `~/.local/share/youtube`, outside the repository.

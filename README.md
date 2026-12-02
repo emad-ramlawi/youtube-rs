@@ -1,4 +1,10 @@
-# YouTube
+# youtube-rs
+
+An unofficial, minimal YouTube window for Linux, written in Rust.
+
+> Not affiliated with, endorsed by, or sponsored by Google LLC or YouTube.
+> YouTube is a trademark of Google LLC. This app only displays the official
+> `youtube.com` website, unmodified, in the system WebKitGTK engine.
 
 A minimal Linux Rust window that opens `https://www.youtube.com/` using the system
 WebKitGTK 6.0 engine on GTK4. One window, one webview, native Wayland/X11 support, no tabs or

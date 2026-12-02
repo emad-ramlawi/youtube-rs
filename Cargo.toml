@@ -2,7 +2,8 @@
 name = "youtube"
 version = "0.1.0"
 edition = "2021"
-description = "A minimal, GPU-accelerated YouTube-only window for Linux"
+description = "Unofficial, minimal GPU-accelerated YouTube window for Linux in Rust (GTK4 + WebKitGTK) that resumes videos where you left off"
+repository = "https://github.com/emad-ramlawi/youtube-rs"
 license = "MIT"
 
 [profile.release]

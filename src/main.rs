@@ -31,14 +31,14 @@ fn main() -> Result<(), Box<dyn Error>> {
                      Usage: youtube [--install | --help | --version]\n\n\
                      --install       Install app, menu entry and desktop shortcut\n\n\
                      Ctrl+W           Close window\n\
-                     Ctrl+Q           Quit (all windows)\n\
+                     Ctrl+Q           Close all windows and quit\n\
                      Ctrl+R / F5      Reload\n\
                      Alt+Left/Right   Back / forward\n\
                      Alt+Home         YouTube home\n\
                      F11              Toggle fullscreen\n\n\
                      Data: $XDG_DATA_HOME/youtube (default ~/.local/share/youtube)\n\
                      Cache: $XDG_CACHE_HOME/youtube (default ~/.cache/youtube)\n\n\
-                     Reopens your last YouTube page automatically."
+                     Reopens your last YouTube page, and videos at the saved time."
                 );
                 return Ok(());
             }

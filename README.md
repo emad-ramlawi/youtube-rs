@@ -6,9 +6,24 @@ An unofficial, minimal YouTube window for Linux, written in Rust.
 > YouTube is a trademark of Google LLC. This app only displays the official
 > `youtube.com` website, unmodified, in the system WebKitGTK engine.
 
-A minimal Linux Rust window that opens `https://www.youtube.com/` using the system
-WebKitGTK 6.0 engine on GTK4. One window, one webview, native Wayland/X11 support, no tabs or
-address bar. Launch it from a terminal; the player itself is a graphical window.
+A small Rust app (~400 lines) that opens `https://www.youtube.com/` in the system
+WebKitGTK 6.0 engine on GTK4: native Wayland/X11 windows, no tabs or address bar.
+
+**Features**
+
+- GPU-accelerated rendering and hardware video decoding (VA-API via GStreamer).
+- YouTube-only: other sites and downloads are blocked; Google sign-in works in-app.
+- Reopens the last page, and the last video **at the second you stopped**.
+- Right-click → **Open Link in New Window** opens another app window.
+- Separate, persistent profile (stays signed in); no ad blocking or page changes.
+- Single-threaded app code on GTK's main loop; no background tasks of its own.
+
+## Get the source
+
+```sh
+git clone git@github.com:emad-ramlawi/youtube-rs.git
+cd youtube-rs
+```
 
 ## Build and run
 
@@ -41,9 +56,20 @@ Desktop shortcuts reference a rendered PNG by its full path; the SVG is installe
 alongside it. The installer refreshes the desktop application database and KDE's
 application cache when their tools are available. If updating an earlier install,
 close the app, rerun `--install` from the rebuilt release binary, and reopen from
-the application menu. Direct window launches also load the embedded icon; Wayland
-taskbar icons use the installed application-menu entry and matching program ID.
+the application menu. Window and taskbar icons come from the installed icon theme
+and application-menu entry, so a build run before `--install` shows a generic icon.
 A reboot is not normally needed.
+
+## Uninstall
+
+```sh
+rm ~/.local/bin/youtube \
+   ~/.local/share/applications/io.github.medosolo.youtube.desktop \
+   ~/Desktop/io.github.medosolo.youtube.desktop \
+   ~/.local/share/icons/hicolor/256x256/apps/io.github.medosolo.youtube.png \
+   ~/.local/share/icons/hicolor/scalable/apps/io.github.medosolo.youtube.svg
+rm -r ~/.local/share/youtube ~/.cache/youtube   # also removes login and saved page
+```
 
 ## Remember the last page
 
@@ -63,7 +89,7 @@ closes anyway with the plain URL. Logging out or killing the app skips this step
 | Key | Action |
 | --- | --- |
 | Ctrl+W | Close current window |
-| Ctrl+Q | Quit (all windows) |
+| Ctrl+Q | Close all windows and quit (each saves its playback time) |
 | Ctrl+R / F5 | Reload |
 | Alt+Left / Alt+Right | Back / forward |
 | Alt+Home | YouTube home |

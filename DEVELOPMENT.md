@@ -480,3 +480,6 @@ method workaround is needed.
   GStreamer are LGPL/BSD system libraries linked dynamically and not redistributed.
 - Secret scan before the first push: no credentials, tokens or keys; user data
   (cookies, `last-url`) lives in `~/.local/share/youtube`, outside the repository.
+- Documentation pass: README gained a feature list, clone and uninstall instructions,
+  corrected the multi-window and icon descriptions; `--help` mentions resume time;
+  `Cargo.toml` has the one-line description and repository URL.

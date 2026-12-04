@@ -69,16 +69,17 @@ pub fn install() -> Result<(), Box<dyn Error>> {
         icon.display(),
     );
     if kwin_rule {
-        println!("KDE remembers the window position and size (KWin rule \"{KWIN_RULE_NAME}\").");
+        println!("KDE remembers the window position (KWin rule \"{KWIN_RULE_NAME}\").");
     }
     Ok(())
 }
 
-const KWIN_RULE_NAME: &str = "YouTube: remember position and size";
+const KWIN_RULE_NAME: &str = "YouTube: remember position";
 
 /// Wayland apps cannot set their own position, so on KDE add a KWin window rule
-/// (group named after the app ID) that remembers position and size when a window
-/// closes. Other rules are kept; rerunning the installer updates this one in place.
+/// (group named after the app ID) that remembers it when a window closes. The app
+/// remembers its own size: KWin does not remember the size of snapped windows.
+/// Other rules are kept; rerunning the installer updates this one in place.
 fn remember_window_geometry() -> bool {
     let config = |args: &[&str]| Command::new(args[0]).args(&args[1..]).output().ok();
     let Some(output) = config(&[
@@ -110,7 +111,6 @@ fn remember_window_geometry() -> bool {
         (APP_ID, "wmclassmatch", "1"),
         // 4 = Remember: KWin stores the value when the window closes.
         (APP_ID, "positionrule", "4"),
-        (APP_ID, "sizerule", "4"),
         ("General", "count", &count),
         ("General", "rules", &list),
     ];
@@ -130,6 +130,17 @@ fn remember_window_geometry() -> bool {
             return false;
         }
     }
+    // Size is the app's job; remove the size rule written by earlier versions.
+    let _ = config(&[
+        "kwriteconfig6",
+        "--file",
+        "kwinrulesrc",
+        "--group",
+        APP_ID,
+        "--key",
+        "sizerule",
+        "--delete",
+    ]);
     // Apply now; otherwise KWin picks the rule up at the next login.
     let _ = config(&["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"]);
     true

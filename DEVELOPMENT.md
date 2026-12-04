@@ -6,11 +6,12 @@ The log below is chronological; later entries override earlier ones. Today the a
 
 - Rust + GTK4 + WebKitGTK 6.0 (`webkit6` crate), single-threaded app code on GTK's
   main loop. Default GTK renderer (Vulkan). No ad blocking, no CPU-priority tweak, no
-  renderer/video-sink/env-var workarounds, no app-side window-state file.
+  renderer/video-sink/env-var workarounds.
 - Features: YouTube-only navigation (+ Google sign-in hosts), downloads blocked,
   persistent profile, Open Link in New Window, last page + playback time resume
   (saved on window close), public IP in the window title (fetched via the page's
-  network route), KWin rule for position/size (installed by `--install`).
+  network route), window size saved by the app (`window-size`) and position by a
+  KWin rule installed by `--install`.
 - WebKit features disabled (`DISABLED_FEATURES`): `ServiceWorkers`,
   `ThreadedScrolling` (fix for the scroll-triggered input freeze, see the last
   entry). `cargo test` verifies both still exist in the installed WebKit.
@@ -537,3 +538,18 @@ Same day:
   files), removed the stale `serviceworkers` data and `CacheStorage`; temporary debug
   build and logs in `/tmp` deleted.
 - fmt, strict Clippy, 5 tests, clean release rebuild and `--install` passed.
+
+## Fix: half-screen windows reopened short — 2026-12-04
+
+KWin's "Remember" size rule stored nothing for snapped windows (no `size=` value was
+ever written), so a right-half window reopened at the app default 1200 × 800 at the
+remembered x, short and partly off-screen. Size is now the app's job again:
+`save_window_size` writes `width height maximized` (current `width()/height()`, since
+GTK4 does not update the default size; previous normal size kept while maximized;
+nothing saved in fullscreen) on the first close request, and `read_window_size` sets
+the default size/maximized for new windows. The KWin rule keeps `positionrule=4` only;
+`--install` deletes the old `sizerule`.
+
+Verified through a KWin script: frame set to 960 × 1042 at (960, 0), closed (saved
+`960 1014 0`, KWin adds a 28 px title bar; video time saved too), relaunched → frame
+960 × 1042 at (960, 0) with the IP in the title. fmt, strict Clippy, 5 tests passed.

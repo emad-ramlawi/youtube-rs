@@ -73,7 +73,7 @@ rm ~/.local/bin/youtube \
 rm -r ~/.local/share/youtube ~/.cache/youtube   # also removes login and saved page
 ```
 
-On KDE, also delete the window rule **"YouTube: remember position and size"** in
+On KDE, also delete the window rule **"YouTube: remember position"** in
 System Settings → Window Management → Window Rules.
 
 ## Remember the last page
@@ -98,10 +98,13 @@ takes, so VPN split-tunnel rules that exclude `WebKitNetworkProcess` are reflect
 (a request from the app process itself could take a different route). Only a valid
 IP address is ever shown; if the lookup fails the title is just the page title.
 
-Wayland does not let apps place their own windows, so on KDE Plasma `--install` adds
-a KWin rule, **"YouTube: remember position and size"**, matched to the app ID. KWin
-saves each window's position and size when it closes and reuses them next time.
-Rerunning `--install` updates the rule in place and keeps your other window rules.
+Each window's size (and maximized state) is saved by the app when it closes, in
+`~/.local/share/youtube/window-size`; a half-screen snapped window reopens at its
+full snapped size. Wayland does not let apps place their own windows, so on KDE
+Plasma `--install` adds a KWin rule, **"YouTube: remember position"**, matched to the
+app ID, which restores the position. (KWin's own size memory is not used: it does not
+remember the size of snapped windows.) Rerunning `--install` updates the rule in place
+and keeps your other window rules. Delete `window-size` to reset to 1200 × 800.
 
 ## Controls
 
@@ -153,6 +156,7 @@ single snapshots, not controlled benchmarks.
 
 - Data and cookies: `$XDG_DATA_HOME/youtube`, default `~/.local/share/youtube`.
 - Last page: `last-url` inside the data directory. Delete it to reopen the home page.
+- Window size: `window-size` inside the data directory.
 - Disk cache: `$XDG_CACHE_HOME/youtube`, default `~/.cache/youtube`.
 - HTTPS documents on `youtube.com` and its subdomains can open, along with
   `accounts.google.com` and `consent.google.com` for sign-in. Media and other

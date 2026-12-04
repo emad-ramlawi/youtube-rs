@@ -181,11 +181,15 @@ fn attach_window(
     last_url_file: Rc<PathBuf>,
 ) -> gtk::ApplicationWindow {
     view.set_background_color(&gdk::RGBA::new(0.06, 0.06, 0.06, 1.0));
+    // The app remembers its size (KDE's window rule remembers the position).
+    let size_file = last_url_file.with_file_name("window-size");
+    let (width, height, maximized) = read_window_size(&size_file);
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title("YouTube")
-        .default_width(1200)
-        .default_height(800)
+        .default_width(width)
+        .default_height(height)
+        .maximized(maximized)
         .child(view)
         .build();
 
@@ -208,6 +212,7 @@ fn attach_window(
         if asked.replace(true) {
             return glib::Propagation::Proceed;
         }
+        save_window_size(&size_file, window);
         let Some(view) = weak_view.upgrade() else {
             return glib::Propagation::Proceed;
         };
@@ -392,6 +397,42 @@ fn window_title(view: &WebView, ip: &str) -> String {
         page
     } else {
         format!("{page} — {ip}")
+    }
+}
+
+/// `width height maximized` from the size file, or 1200 × 800 if missing or invalid.
+fn read_window_size(file: &Path) -> (i32, i32, bool) {
+    fs::read_to_string(file)
+        .ok()
+        .and_then(|text| {
+            let mut fields = text.split_whitespace();
+            let width = fields.next()?.parse::<i32>().ok()?;
+            let height = fields.next()?.parse::<i32>().ok()?;
+            let maximized = fields.next()? == "1";
+            Some((width.clamp(400, 16384), height.clamp(300, 16384), maximized))
+        })
+        .unwrap_or((1200, 800, false))
+}
+
+/// Saves the current size (GTK4 does not update the default size on resize). A
+/// half-screen snapped window is saved at its snapped size. While maximized the
+/// previous normal size is kept; fullscreen saves nothing.
+fn save_window_size(file: &Path, window: &gtk::ApplicationWindow) {
+    if window.is_fullscreen() {
+        return;
+    }
+    let maximized = window.is_maximized();
+    let (width, height) = if maximized {
+        let (width, height, _) = read_window_size(file);
+        (width, height)
+    } else {
+        (window.width(), window.height())
+    };
+    if width > 0 && height > 0 {
+        let state = format!("{width} {height} {}", u8::from(maximized));
+        if let Err(error) = fs::write(file, state) {
+            eprintln!("Could not save the window size: {error}");
+        }
     }
 }
 

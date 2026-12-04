@@ -528,8 +528,8 @@ README has a Troubleshooting section with the proven diagnosis.
 Same day:
 - Public IP in the window title: after each full page load,
   `call_async_javascript_function` fetches `https://api.ipify.org` from the page, so
-  the request takes the WebKit network process route (the user's sing-box profile
-  sends that process direct); the UI process itself would go through the VPN. Only a
+  the request takes the WebKit network process route, the same one YouTube traffic
+  uses (VPN split-tunnel rules may treat it differently from the UI process). Only a
   value that parses as `IpAddr` is shown.
 - Window position/size: `--install` writes KWin rule `io.github.medosolo.youtube`
   (`positionrule=4`, `sizerule=4`, Remember) and reconfigures KWin; no app code.

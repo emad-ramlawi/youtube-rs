@@ -1,10 +1,11 @@
 mod install;
 
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     env,
     error::Error,
     fs,
+    net::IpAddr,
     path::{Path, PathBuf},
     rc::Rc,
     time::Duration,
@@ -12,12 +13,16 @@ use std::{
 
 use webkit6::{
     gdk, gio, glib, gtk, prelude::*, CacheModel, CookiePersistentStorage,
-    HardwareAccelerationPolicy, NavigationPolicyDecision, NetworkSession, PolicyDecisionType,
-    Settings, WebContext, WebView,
+    HardwareAccelerationPolicy, LoadEvent, NavigationPolicyDecision, NetworkSession,
+    PolicyDecisionType, Settings, WebContext, WebView,
 };
 
 const HOME: &str = "https://www.youtube.com/";
 const APP_ID: &str = "io.github.medosolo.youtube";
+/// Public IP as seen by the page's own network route (WebKit's network process,
+/// which VPN split-tunnel rules may treat differently from this process).
+const PUBLIC_IP_JS: &str =
+    "const r = await fetch('https://api.ipify.org'); return (await r.text()).trim();";
 /// Playback position of YouTube's main player, in seconds.
 const CURRENT_TIME_JS: &str =
     "(() => { const v = document.querySelector('#movie_player video'); return v ? v.currentTime : 0; })()";
@@ -145,9 +150,9 @@ fn open_window(app: &gtk::Application, data: &str, cache: &str) {
         .javascript_can_open_windows_automatically(false)
         .media_playback_requires_user_gesture(true)
         .build();
-    // YouTube's service worker otherwise keeps an extra ~100 MiB web process alive.
-    // Offline and push features are unused here; pages load normally without it.
-    disable_feature(&settings, "ServiceWorkers");
+    for feature in DISABLED_FEATURES {
+        disable_feature(&settings, feature);
+    }
 
     let view = WebView::builder()
         .web_context(&context)
@@ -298,11 +303,39 @@ fn attach_window(
         true
     });
 
-    let weak = window.downgrade();
+    // Window title: page title plus the public IP, refreshed on every full page load.
+    let ip = Rc::new(RefCell::new(String::new()));
+    let (weak, shown_ip) = (window.downgrade(), ip.clone());
     view.connect_title_notify(move |view| {
         if let Some(window) = weak.upgrade() {
-            window.set_title(Some(view.title().as_deref().unwrap_or("YouTube")));
+            window.set_title(Some(&window_title(view, &shown_ip.borrow())));
         }
+    });
+    let weak = window.downgrade();
+    view.connect_load_changed(move |view, event| {
+        if event != LoadEvent::Finished {
+            return;
+        }
+        let (weak, weak_view, ip) = (weak.clone(), view.downgrade(), ip.clone());
+        view.call_async_javascript_function(
+            PUBLIC_IP_JS,
+            None,
+            None,
+            None,
+            gio::Cancellable::NONE,
+            move |result| {
+                let Ok(value) = result else { return };
+                let text = value.to_str();
+                // Only ever show a valid address in the title.
+                if text.parse::<IpAddr>().is_err() {
+                    return;
+                }
+                *ip.borrow_mut() = text.to_string();
+                if let (Some(window), Some(view)) = (weak.upgrade(), weak_view.upgrade()) {
+                    window.set_title(Some(&window_title(&view, &ip.borrow())));
+                }
+            },
+        );
     });
     // WebKit fullscreens the toplevel window itself for video fullscreen requests.
     view.connect_load_failed(|_, _, _, error| {
@@ -350,6 +383,18 @@ fn attach_window(
     window
 }
 
+fn window_title(view: &WebView, ip: &str) -> String {
+    let page = view
+        .title()
+        .filter(|title| !title.is_empty())
+        .map_or_else(|| "YouTube".to_owned(), |title| title.to_string());
+    if ip.is_empty() {
+        page
+    } else {
+        format!("{page} — {ip}")
+    }
+}
+
 fn save_last_url(file: &Path, uri: &str) {
     use std::{io::Write, os::unix::fs::OpenOptionsExt};
     let result = fs::OpenOptions::new()
@@ -381,21 +426,47 @@ fn with_start_time(uri: &str, seconds: u64) -> Option<String> {
     Some(format!("{base}?{}", params.join("&")))
 }
 
-fn disable_feature(settings: &Settings, identifier: &str) {
-    let Some(features) = Settings::all_features() else {
-        return;
-    };
-    if let Some(feature) = (0..features.length())
+/// WebKit features this app turns off. `cargo test` checks they still exist, so a
+/// WebKit update that renames one cannot silently bring its problem back.
+///
+/// - `ServiceWorkers`: YouTube's worker otherwise keeps an extra ~100 MiB web process
+///   alive; offline and push features are unused here.
+/// - `ThreadedScrolling`: WebKitGTK 2.54.3/2.54.4 bug. After a (touchpad) scroll the
+///   page's rendering updates can stop for good (`requestAnimationFrame` never fires),
+///   so hover, clicks and navigation die while the video keeps playing. Scrolling on
+///   the main thread avoids it.
+const DISABLED_FEATURES: [&str; 2] = ["ServiceWorkers", "ThreadedScrolling"];
+
+fn find_feature(identifier: &str) -> Option<webkit6::Feature> {
+    let features = Settings::all_features()?;
+    (0..features.length())
         .filter_map(|i| features.get(i))
         .find(|f| f.identifier().as_deref() == Some(identifier))
-    {
-        settings.set_feature_enabled(&feature, false);
+}
+
+fn disable_feature(settings: &Settings, identifier: &str) {
+    match find_feature(identifier) {
+        Some(feature) => settings.set_feature_enabled(&feature, false),
+        None => eprintln!(
+            "WARNING: WebKit has no \"{identifier}\" feature any more; it was not disabled. \
+             See README \"Troubleshooting\"."
+        ),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{allowed_navigation_uri, with_start_time};
+    use super::{allowed_navigation_uri, find_feature, with_start_time, DISABLED_FEATURES};
+
+    #[test]
+    fn disabled_webkit_features_still_exist() {
+        for feature in DISABLED_FEATURES {
+            assert!(
+                find_feature(feature).is_some(),
+                "installed WebKit no longer has the {feature} feature; re-check the workaround"
+            );
+        }
+    }
 
     #[test]
     fn adds_start_time_to_watch_urls_only() {

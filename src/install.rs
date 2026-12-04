@@ -56,6 +56,7 @@ pub fn install() -> Result<(), Box<dyn Error>> {
         &[launcher.parent().unwrap().as_os_str()],
     );
     refresh_cache("kbuildsycoca6", &["--noincremental".as_ref()]);
+    let kwin_rule = remember_window_geometry();
 
     println!(
         "Installed YouTube\n  App: {}\n  Menu: {}\n  Desktop: {}\n  Icon: {}\n\n\
@@ -67,7 +68,71 @@ pub fn install() -> Result<(), Box<dyn Error>> {
         shortcut.display(),
         icon.display(),
     );
+    if kwin_rule {
+        println!("KDE remembers the window position and size (KWin rule \"{KWIN_RULE_NAME}\").");
+    }
     Ok(())
+}
+
+const KWIN_RULE_NAME: &str = "YouTube: remember position and size";
+
+/// Wayland apps cannot set their own position, so on KDE add a KWin window rule
+/// (group named after the app ID) that remembers position and size when a window
+/// closes. Other rules are kept; rerunning the installer updates this one in place.
+fn remember_window_geometry() -> bool {
+    let config = |args: &[&str]| Command::new(args[0]).args(&args[1..]).output().ok();
+    let Some(output) = config(&[
+        "kreadconfig6",
+        "--file",
+        "kwinrulesrc",
+        "--group",
+        "General",
+        "--key",
+        "rules",
+    ]) else {
+        return false; // Not KDE Plasma 6.
+    };
+    let existing = String::from_utf8_lossy(&output.stdout);
+    let mut rules: Vec<&str> = existing
+        .trim()
+        .split(',')
+        .filter(|r| !r.is_empty())
+        .collect();
+    if !rules.contains(&APP_ID) {
+        rules.push(APP_ID);
+    }
+    let count = rules.len().to_string();
+    let list = rules.join(",");
+    let entries = [
+        (APP_ID, "Description", KWIN_RULE_NAME),
+        // On Wayland the window class is the application ID; 1 = exact match.
+        (APP_ID, "wmclass", APP_ID),
+        (APP_ID, "wmclassmatch", "1"),
+        // 4 = Remember: KWin stores the value when the window closes.
+        (APP_ID, "positionrule", "4"),
+        (APP_ID, "sizerule", "4"),
+        ("General", "count", &count),
+        ("General", "rules", &list),
+    ];
+    for (group, key, value) in entries {
+        let written = config(&[
+            "kwriteconfig6",
+            "--file",
+            "kwinrulesrc",
+            "--group",
+            group,
+            "--key",
+            key,
+            value,
+        ]);
+        if !written.is_some_and(|o| o.status.success()) {
+            eprintln!("Installed, but could not write the KWin window rule.");
+            return false;
+        }
+    }
+    // Apply now; otherwise KWin picks the rule up at the next login.
+    let _ = config(&["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"]);
+    true
 }
 
 fn refresh_cache(program: &str, arguments: &[&std::ffi::OsStr]) {

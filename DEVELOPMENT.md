@@ -1,5 +1,20 @@
 # Development log
 
+## Current state (read this first) — 2026-12-04
+
+The log below is chronological; later entries override earlier ones. Today the app is:
+
+- Rust + GTK4 + WebKitGTK 6.0 (`webkit6` crate), single-threaded app code on GTK's
+  main loop. Default GTK renderer (Vulkan). No ad blocking, no CPU-priority tweak, no
+  renderer/video-sink/env-var workarounds, no app-side window-state file.
+- Features: YouTube-only navigation (+ Google sign-in hosts), downloads blocked,
+  persistent profile, Open Link in New Window, last page + playback time resume
+  (saved on window close), public IP in the window title (fetched via the page's
+  network route), KWin rule for position/size (installed by `--install`).
+- WebKit features disabled (`DISABLED_FEATURES`): `ServiceWorkers`,
+  `ThreadedScrolling` (fix for the scroll-triggered input freeze, see the last
+  entry). `cargo test` verifies both still exist in the installed WebKit.
+
 ## Goal — 2026-11-03
 
 Build a very small Rust application that opens YouTube, launches from a terminal,
@@ -462,7 +477,7 @@ if the page does not answer. Ctrl+Q closes every window (so each saves) instead 
 `cargo update` (5 patch updates). fmt, strict Clippy, tests (4 passed), release build
 and `--install` passed.
 
-### Freeze resolved — 2026-12-02
+### Freeze resolved — 2026-12-02 (conclusion later corrected, see 2026-12-04)
 
 With the ad filter removed, the user reports the freeze is gone. Conclusion: the
 content-blocker rules (blocked ad endpoints and/or hidden ad elements) left YouTube's
@@ -483,3 +498,42 @@ method workaround is needed.
 - Documentation pass: README gained a feature list, clone and uninstall instructions,
   corrected the multi-window and icon descriptions; `--help` mentions resume time;
   `Cargo.toml` has the one-line description and repository URL.
+
+## Real cause of the input freeze: threaded scrolling — 2026-12-04
+
+The freeze returned after WebKitGTK 2.54.4 was installed, so the ad filter was not the
+cause (removing it only made the trigger rarer). The user noticed scrolling down
+triggers it. Diagnosed with a temporary instrumented build (kept out of the repo) that
+counted GTK input events, injected a page script counting DOM `mousemove`/`mousedown`,
+and on demand ran JavaScript in the stuck page:
+
+- GTK received +104 motion events while the page received 0; WebKit still reported
+  the web process responsive; no dialog, overlay or pointer lock in the DOM.
+- `document.elementFromPoint` returned only `HTML`, even over the fixed masthead.
+- `requestAnimationFrame` fired **0 times in 1 s**, while `setTimeout` still worked:
+  the page's rendering updates had stopped. WebKit dispatches mouse moves with
+  rendering updates, so input queued forever; video kept playing because it is
+  composited separately.
+
+WebKit feature list checked: `ThreadedScrolling` (default on), `AsyncFrameScrolling`,
+`AsyncOverflowScrolling`, `MomentumScrollingAnimator`, `ScrollAnimator`. Disabling
+`ThreadedScrolling` alone fixed it in the user's scroll testing. 2.54.4's changelog
+has no related entry; the bug is upstream WebKitGTK.
+
+Guarding against regressions: features are disabled from one list,
+`DISABLED_FEATURES`; a unit test asserts each exists in the installed WebKit, and the
+app prints a startup `WARNING` if one is missing (instead of silently doing nothing).
+README has a Troubleshooting section with the proven diagnosis.
+
+Same day:
+- Public IP in the window title: after each full page load,
+  `call_async_javascript_function` fetches `https://api.ipify.org` from the page, so
+  the request takes the WebKit network process route (the user's sing-box profile
+  sends that process direct); the UI process itself would go through the VPN. Only a
+  value that parses as `IpAddr` is shown.
+- Window position/size: `--install` writes KWin rule `io.github.medosolo.youtube`
+  (`positionrule=4`, `sizerule=4`, Remember) and reconfigures KWin; no app code.
+- Cleanup: `cargo clean` (6.2 GiB incl. old GTK3-era artifacts and November probe
+  files), removed the stale `serviceworkers` data and `CacheStorage`; temporary debug
+  build and logs in `/tmp` deleted.
+- fmt, strict Clippy, 5 tests, clean release rebuild and `--install` passed.

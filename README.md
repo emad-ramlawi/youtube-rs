@@ -15,6 +15,8 @@ WebKitGTK 6.0 engine on GTK4: native Wayland/X11 windows, no tabs or address bar
 - YouTube-only: other sites and downloads are blocked; Google sign-in works in-app.
 - Reopens the last page, and the last video **at the second you stopped**.
 - Right-click → **Open Link in New Window** opens another app window.
+- Window title shows your **public IP** (as seen on the app's own network route).
+- On KDE Plasma, windows reopen at their **last position and size**.
 - Separate, persistent profile (stays signed in); no ad blocking or page changes.
 - Single-threaded app code on GTK's main loop; no background tasks of its own.
 
@@ -71,6 +73,9 @@ rm ~/.local/bin/youtube \
 rm -r ~/.local/share/youtube ~/.cache/youtube   # also removes login and saved page
 ```
 
+On KDE, also delete the window rule **"YouTube: remember position and size"** in
+System Settings → Window Management → Window Rules.
+
 ## Remember the last page
 
 The app automatically reopens the last YouTube page, including video, playlist
@@ -83,6 +88,20 @@ player for its current time and saves the URL with YouTube's start time, like
 **Copy video URL at current time** (`…watch?v=ID&t=754s`), so the next launch resumes
 there; press play to continue. If the page does not answer within 0.5 s the window
 closes anyway with the plain URL. Logging out or killing the app skips this step.
+
+## Window title and position
+
+The title shows the page title and your public IP, e.g. `Some video - YouTube — 203.0.113.7`.
+After every full page load the page asks `https://api.ipify.org` for the address.
+The request goes through WebKit's network process, the same route YouTube traffic
+takes, so VPN split-tunnel rules that exclude `WebKitNetworkProcess` are reflected
+(a request from the app process itself could take a different route). Only a valid
+IP address is ever shown; if the lookup fails the title is just the page title.
+
+Wayland does not let apps place their own windows, so on KDE Plasma `--install` adds
+a KWin rule, **"YouTube: remember position and size"**, matched to the app ID. KWin
+saves each window's position and size when it closes and reuses them next time.
+Rerunning `--install` updates the rule in place and keeps your other window rules.
 
 ## Controls
 
@@ -155,6 +174,32 @@ single snapshots, not controlled benchmarks.
 Google can reject embedded-browser authentication with a browser-support error;
 allowing the login hosts cannot guarantee Google will accept every account or
 authentication method. See [Google's embedded-browser guidance](https://developers.google.com/identity/siwg/best-practices).
+
+## WebKit workarounds
+
+The app turns off two WebKit features (`DISABLED_FEATURES` in `src/main.rs`):
+
+- **ThreadedScrolling** — fixes a WebKitGTK 2.54.3/2.54.4 bug: after scrolling with
+  the touchpad, the page stopped responding to the mouse (no hover, clicks, search or
+  thumbnail loading) while the video kept playing. Scrolling now runs on the page's
+  main thread.
+- **ServiceWorkers** — avoids an extra ~100 MiB background process (offline/push only).
+
+`cargo test` fails if a WebKit update removes or renames either feature, and the app
+prints a `WARNING` at startup in that case, so the workaround cannot silently stop
+working. Run `cargo test --locked` after WebKit updates.
+
+## Troubleshooting
+
+**The page ignores the mouse but the video keeps playing.** That is the WebKit
+rendering-update stall described above. Check:
+
+1. `cargo test --locked` — does `disabled_webkit_features_still_exist` pass?
+2. Run `~/.local/bin/youtube` from a terminal and look for a `WARNING` line.
+3. If both are fine, a new WebKit version may stall for another reason. The proven
+   diagnosis: while stuck, count `requestAnimationFrame` callbacks for one second
+   (0 = stalled) and compare mouse events GTK receives with `mousemove` events the
+   page receives. Details and history are in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Development checks
 

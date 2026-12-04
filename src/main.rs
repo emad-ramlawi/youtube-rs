@@ -150,9 +150,10 @@ fn open_window(app: &gtk::Application, data: &str, cache: &str) {
         .javascript_can_open_windows_automatically(false)
         .media_playback_requires_user_gesture(true)
         .build();
-    for feature in DISABLED_FEATURES {
-        disable_feature(&settings, feature);
-    }
+    let missing: Vec<&str> = DISABLED_FEATURES
+        .into_iter()
+        .filter(|feature| !disable_feature(&settings, feature))
+        .collect();
 
     let view = WebView::builder()
         .web_context(&context)
@@ -169,6 +170,20 @@ fn open_window(app: &gtk::Application, data: &str, cache: &str) {
     let window = attach_window(app, &view, last_url_file);
     window.present();
     view.grab_focus();
+    // Shown on screen (not just stderr) because the app is usually started from the menu.
+    if !missing.is_empty() {
+        gtk::AlertDialog::builder()
+            .modal(true)
+            .message("A WebKit workaround is no longer active")
+            .detail(format!(
+                "This WebKit version has no {} feature, so it could not be turned off. \
+                 If the page stops reacting to the mouse after scrolling, see \
+                 \"Troubleshooting\" in the README.",
+                missing.join(" / ")
+            ))
+            .build()
+            .show(Some(&window));
+    }
 
     view.load_uri(&start_uri);
 }
@@ -485,14 +500,17 @@ fn find_feature(identifier: &str) -> Option<webkit6::Feature> {
         .find(|f| f.identifier().as_deref() == Some(identifier))
 }
 
-fn disable_feature(settings: &Settings, identifier: &str) {
-    match find_feature(identifier) {
-        Some(feature) => settings.set_feature_enabled(&feature, false),
-        None => eprintln!(
+/// Returns false (and warns on stderr) if this WebKit no longer has the feature.
+fn disable_feature(settings: &Settings, identifier: &str) -> bool {
+    let Some(feature) = find_feature(identifier) else {
+        eprintln!(
             "WARNING: WebKit has no \"{identifier}\" feature any more; it was not disabled. \
              See README \"Troubleshooting\"."
-        ),
-    }
+        );
+        return false;
+    };
+    settings.set_feature_enabled(&feature, false);
+    true
 }
 
 #[cfg(test)]

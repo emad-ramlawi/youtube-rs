@@ -6,7 +6,7 @@ An unofficial, minimal YouTube window for Linux, written in Rust.
 > YouTube is a trademark of Google LLC. This app only displays the official
 > `youtube.com` website, unmodified, in the system WebKitGTK engine.
 
-A small Rust app (~400 lines) that opens `https://www.youtube.com/` in the system
+A small Rust app that opens `https://www.youtube.com/` in the system
 WebKitGTK 6.0 engine on GTK4: native Wayland/X11 windows, no tabs or address bar.
 
 **Features**
@@ -16,7 +16,7 @@ WebKitGTK 6.0 engine on GTK4: native Wayland/X11 windows, no tabs or address bar
 - Reopens the last page, and the last video **at the second you stopped**.
 - Right-click → **Open Link in New Window** opens another app window.
 - Window title shows your **public IP** (as seen on the app's own network route).
-- On KDE Plasma, windows reopen at their **last position and size**.
+- Windows reopen at their **last size**, and on KDE Plasma also their **last position**.
 - Separate, persistent profile (stays signed in); no ad blocking or page changes.
 - Single-threaded app code on GTK's main loop; no background tasks of its own.
 
@@ -37,9 +37,8 @@ cargo build --release --locked
 ./target/release/youtube
 ```
 
-The dependencies above are already present on the development machine. For Intel
-GPU video decoding, install `intel-media-driver` if it is missing. GPU drivers
-depend on your hardware; the Rust executable reuses system libraries.
+For Intel GPU video decoding, install `intel-media-driver` if it is missing. GPU
+drivers depend on your hardware; the executable uses the system libraries.
 
 ## Install to desktop
 
@@ -145,12 +144,10 @@ YouTube's JavaScript, media and WebKit subprocesses account for most resource us
 The release binary's size excludes shared GTK/WebKit libraries. See
 [DEVELOPMENT.md](DEVELOPMENT.md) for decisions and measured verification results.
 
-On the development machine, test builds played YouTube video with the Intel GPU's
-video engine active (VA-API decoding, DMA-BUF output), on both the original GTK3
-build and the current GTK4/WebKitGTK 6 build. The stripped executable is about
-**480 KiB**. While playing a video, the WebKit page process used roughly
-**0.9 GiB PSS**; YouTube itself has a substantial memory footprint. These are
-single snapshots, not controlled benchmarks.
+On the development machine, playback ran with the Intel GPU's video engine active
+(VA-API decoding, DMA-BUF output). The stripped executable is about **480 KiB**; while
+playing, the WebKit page process used roughly **0.9 GiB PSS**, mostly YouTube itself.
+These are single snapshots, not controlled benchmarks.
 
 ## Storage and scope
 
@@ -190,8 +187,8 @@ The app turns off two WebKit features (`DISABLED_FEATURES` in `src/main.rs`):
 - **ServiceWorkers** — avoids an extra ~100 MiB background process (offline/push only).
 
 `cargo test` fails if a WebKit update removes or renames either feature, and the app
-prints a `WARNING` at startup in that case, so the workaround cannot silently stop
-working. Run `cargo test --locked` after WebKit updates.
+then shows a **warning dialog** at startup (and prints a `WARNING` on stderr), so the
+workaround cannot silently stop working. Run `cargo test --locked` after WebKit updates.
 
 ## Troubleshooting
 
@@ -199,11 +196,12 @@ working. Run `cargo test --locked` after WebKit updates.
 rendering-update stall described above. Check:
 
 1. `cargo test --locked` — does `disabled_webkit_features_still_exist` pass?
-2. Run `~/.local/bin/youtube` from a terminal and look for a `WARNING` line.
+2. Did the app show "A WebKit workaround is no longer active" at startup? (Running
+   `~/.local/bin/youtube` from a terminal also prints a `WARNING` line.)
 3. If both are fine, a new WebKit version may stall for another reason. The proven
    diagnosis: while stuck, count `requestAnimationFrame` callbacks for one second
    (0 = stalled) and compare mouse events GTK receives with `mousemove` events the
-   page receives. Details and history are in [DEVELOPMENT.md](DEVELOPMENT.md).
+   page receives. Details, and what was ruled out, are in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Development checks
 

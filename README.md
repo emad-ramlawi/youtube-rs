@@ -15,7 +15,7 @@ WebKitGTK 6.0 engine on GTK4: native Wayland/X11 windows, no tabs or address bar
 - YouTube-only: other sites and downloads are blocked; Google sign-in works in-app.
 - Reopens the last page, and the last video **at the second you stopped**, playing.
 - Right-click → **Open Link in New Window** opens another app window.
-- Title bar with a **Back button**, app icon, page title, and your **public IP**
+- Title bar with **Back/Forward buttons**, app icon, page title, and your **public IP**
   (as seen on the app's own network route).
 - Windows reopen at their **last size**, and on KDE Plasma also their **last position**.
 - Separate, persistent profile (stays signed in); no ad blocking or page changes.
@@ -96,11 +96,12 @@ The app draws its own title bar (a GTK header bar, which replaces the desktop's,
 desktop title bars cannot hold app buttons):
 
 ```
-[←] [icon]        Some video - YouTube        203.0.113.7   [_] [□] [×]
+[←] [→] [icon]     Some video - YouTube        203.0.113.7   [_] [□] [×]
 ```
 
-- **←** goes back (same as Alt+Left); it is greyed out when there is nothing to go
-  back to. It never takes keyboard focus, so Space still plays/pauses the video.
+- **←** / **→** go back and forward (same as Alt+Left / Alt+Right); each is greyed
+  out when there is nowhere to go. They never take keyboard focus, so Space still
+  plays/pauses the video.
 - The page title sits in the middle and is shortened with "…" when long.
 - The public IP is on the right. The taskbar title shows both, e.g.
   `Some video - YouTube — 203.0.113.7`.

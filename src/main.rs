@@ -213,20 +213,14 @@ fn attach_window(
     let size_file = last_url_file.with_file_name("window-size");
     let (width, height, maximized) = read_window_size(&size_file);
 
-    // Title bar: [back] [icon]   page title   IP [window buttons]. The app draws it
-    // because desktop title bars cannot hold app buttons; GTK hides it in fullscreen.
-    let back = gtk::Button::builder()
-        .icon_name("go-previous-symbolic")
-        .tooltip_text("Back (Alt+Left)")
-        .sensitive(false)
-        // Keyboard focus stays on the page (Space must not press Back).
-        .can_focus(false)
-        .build();
-    let weak_view = view.downgrade();
-    back.connect_clicked(move |_| {
-        if let Some(view) = weak_view.upgrade() {
-            view.go_back();
-        }
+    // Title bar: [back] [forward] [icon]   page title   IP [window buttons]. The app
+    // draws it because desktop title bars cannot hold app buttons; GTK hides it in
+    // fullscreen.
+    let back = nav_button(view, "go-previous-symbolic", "Back (Alt+Left)", |v| {
+        v.go_back()
+    });
+    let forward = nav_button(view, "go-next-symbolic", "Forward (Alt+Right)", |v| {
+        v.go_forward()
     });
     let title = gtk::Label::builder()
         .label("YouTube")
@@ -235,11 +229,12 @@ fn attach_window(
         .build();
     let ip_label = gtk::Label::builder().css_classes(["dim-label"]).build();
     let header = gtk::HeaderBar::builder().title_widget(&title).build();
-    // The desktop's button layout may start with "icon"; the icon goes after Back here.
+    // The desktop's button layout may start with "icon"; the icon goes after the arrows.
     if let Some(layout) = gtk::Settings::default().and_then(|s| s.gtk_decoration_layout()) {
         header.set_decoration_layout(Some(&layout.replace("icon", "")));
     }
     header.pack_start(&back);
+    header.pack_start(&forward);
     header.pack_start(
         &gtk::Image::builder()
             .icon_name(APP_ID)
@@ -261,9 +256,9 @@ fn attach_window(
     // URI notifications include YouTube's pushState navigation between videos.
     // With several windows, the most recently navigated page is remembered.
     let file = last_url_file.clone();
-    let back_button = back.clone();
+    let arrows = (back.clone(), forward.clone());
     view.connect_uri_notify(move |view| {
-        back_button.set_sensitive(view.can_go_back());
+        update_arrows(view, &arrows);
         if let Some(uri) = view.uri().filter(|uri| rememberable_uri(uri)) {
             save_last_url(&file, &uri);
         }
@@ -387,8 +382,9 @@ fn attach_window(
         }
     });
     let weak = window.downgrade();
+    let arrows = (back, forward);
     view.connect_load_changed(move |view, event| {
-        back.set_sensitive(view.can_go_back());
+        update_arrows(view, &arrows);
         if event != LoadEvent::Finished {
             return;
         }
@@ -474,6 +470,31 @@ fn autoplay_with_sound() -> WebsitePolicies {
     WebsitePolicies::builder()
         .autoplay(AutoplayPolicy::Allow)
         .build()
+}
+
+/// A title-bar history button, greyed out until there is somewhere to go.
+fn nav_button(view: &WebView, icon: &str, tooltip: &str, go: fn(&WebView)) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .icon_name(icon)
+        .tooltip_text(tooltip)
+        .sensitive(false)
+        // Keyboard focus stays on the page (Space must not press the button).
+        .can_focus(false)
+        .build();
+    let weak_view = view.downgrade();
+    button.connect_clicked(move |_| {
+        if let Some(view) = weak_view.upgrade() {
+            go(&view);
+        }
+    });
+    button
+}
+
+/// webkit6 has no back/forward-list "changed" signal, so this runs on every URI
+/// change (including YouTube's pushState navigation) and load event.
+fn update_arrows(view: &WebView, (back, forward): &(gtk::Button, gtk::Button)) {
+    back.set_sensitive(view.can_go_back());
+    forward.set_sensitive(view.can_go_forward());
 }
 
 fn page_title(view: &WebView) -> String {

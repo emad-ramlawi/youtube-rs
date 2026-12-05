@@ -32,8 +32,8 @@ original day-by-day log is preserved in the git history.
 | Ctrl+Q | Closes every window (instead of `Application::quit`) | So each window runs its close request and saves |
 | Window size | Saved by the app on close (`window-size`: current `width()/height()`; previous normal size kept while maximized; nothing in fullscreen) | GTK4 does not update the default size on resize; KWin does not remember snapped sizes |
 | Window position | KWin rule from `--install`: exact app-ID match, `positionrule=4` (Remember) | Wayland apps cannot set their position |
-| Title bar | GTK `HeaderBar` (client-side): Back button, app icon, ellipsized page title (center), IP label (`dim-label`, end). `icon` is removed from the bar's decoration layout so the icon sits after Back | KDE's server-side title bar cannot hold app buttons. GTK hides the bar in fullscreen |
-| Back button | `go_back()`; sensitivity from `can_go_back()` on every URI change and load event; `can_focus(false)` | webkit6 does not bind `BackForwardList::changed`; URI notifications also cover YouTube's pushState navigation. No focus, so Space keeps controlling the video |
+| Title bar | GTK `HeaderBar` (client-side): Back and Forward buttons, app icon, ellipsized page title (center), IP label (`dim-label`, end). `icon` is removed from the bar's decoration layout so the icon sits after the arrows | KDE's server-side title bar cannot hold app buttons. GTK hides the bar in fullscreen |
+| Back/Forward buttons | `nav_button()`: `go_back()` / `go_forward()`; `update_arrows()` sets sensitivity from `can_go_back()` / `can_go_forward()` on every URI change and load event; `can_focus(false)` | webkit6 does not bind `BackForwardList::changed`; URI notifications also cover YouTube's pushState navigation. No focus, so Space keeps controlling the video |
 | Public IP | Fetched by the page from `https://api.ipify.org` after each full load; only a valid `IpAddr` is shown, in the bar and in the window (taskbar) title | The page's request uses WebKit's network route, which split-tunnel VPN rules may treat differently from the app process |
 | Back/forward cache | `enable_page_cache(false)` | Avoid keeping whole inactive documents |
 | Autoplay | `media_playback_requires_user_gesture(false)` and `WebsitePolicies` autoplay `Allow` (WebKit's default only allows muted autoplay). After each full load of a watch page, `AUTOPLAY_JS` calls the player's `playVideo()` if it is still unstarted (-1) or cued (5) | Reopened videos continue. YouTube's own autoplay does not always start. Known: YouTube's player sometimes calls `pauseVideo()` itself ~5 s after start (traced to its own code, not WebKit); left alone rather than fought |
@@ -134,4 +134,4 @@ states it is unofficial and not affiliated with Google or YouTube.
 - **2026-12-04** Input freeze fixed by disabling `ThreadedScrolling`, with a test guard;
   public IP in the title; window size saved by the app and position by a KWin rule.
 - **2026-12-05** App-drawn title bar with a Back button, icon, page title and IP;
-  title at the system font size; autoplay with sound on open.
+  title at the system font size; autoplay with sound on open; Forward button.

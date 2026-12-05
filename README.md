@@ -15,7 +15,8 @@ WebKitGTK 6.0 engine on GTK4: native Wayland/X11 windows, no tabs or address bar
 - YouTube-only: other sites and downloads are blocked; Google sign-in works in-app.
 - Reopens the last page, and the last video **at the second you stopped**.
 - Right-click → **Open Link in New Window** opens another app window.
-- Window title shows your **public IP** (as seen on the app's own network route).
+- Title bar with a **Back button**, app icon, page title, and your **public IP**
+  (as seen on the app's own network route).
 - Windows reopen at their **last size**, and on KDE Plasma also their **last position**.
 - Separate, persistent profile (stays signed in); no ad blocking or page changes.
 - Single-threaded app code on GTK's main loop; no background tasks of its own.
@@ -88,16 +89,29 @@ player for its current time and saves the URL with YouTube's start time, like
 there; press play to continue. If the page does not answer within 0.5 s the window
 closes anyway with the plain URL. Logging out or killing the app skips this step.
 
-## Window title and position
+## Title bar and position
 
-The title shows the page title and your public IP, e.g. `Some video - YouTube — 203.0.113.7`.
+The app draws its own title bar (a GTK header bar, which replaces the desktop's, since
+desktop title bars cannot hold app buttons):
+
+```
+[←] [icon]        Some video - YouTube        203.0.113.7   [_] [□] [×]
+```
+
+- **←** goes back (same as Alt+Left); it is greyed out when there is nothing to go
+  back to. It never takes keyboard focus, so Space still plays/pauses the video.
+- The page title sits in the middle and is shortened with "…" when long.
+- The public IP is on the right. The taskbar title shows both, e.g.
+  `Some video - YouTube — 203.0.113.7`.
+- The window buttons follow your desktop's button layout; the bar hides in fullscreen.
+
 After every full page load the page asks `https://api.ipify.org` for the address.
 The request goes through WebKit's network process, the same route YouTube traffic
 takes, so VPN split-tunnel rules that exclude `WebKitNetworkProcess` are reflected
 (a request from the app process itself could take a different route). Only a valid
-IP address is ever shown; if the lookup fails the title is just the page title.
+IP address is ever shown; if the lookup fails, no IP is shown.
 
-Each window's size (and maximized state) is saved by the app when it closes, in
+Each window's size (title bar included) and maximized state is saved by the app when it closes, in
 `~/.local/share/youtube/window-size`; a half-screen snapped window reopens at its
 full snapped size. Wayland does not let apps place their own windows, so on KDE
 Plasma `--install` adds a KWin rule, **"YouTube: remember position"**, matched to the

@@ -1,7 +1,7 @@
 mod install;
 
 use std::{
-    cell::{Cell, RefCell},
+    cell::Cell,
     env,
     error::Error,
     fs,
@@ -199,9 +199,46 @@ fn attach_window(
     // The app remembers its size (KDE's window rule remembers the position).
     let size_file = last_url_file.with_file_name("window-size");
     let (width, height, maximized) = read_window_size(&size_file);
+
+    // Title bar: [back] [icon]   page title   IP [window buttons]. The app draws it
+    // because desktop title bars cannot hold app buttons; GTK hides it in fullscreen.
+    let back = gtk::Button::builder()
+        .icon_name("go-previous-symbolic")
+        .tooltip_text("Back (Alt+Left)")
+        .sensitive(false)
+        // Keyboard focus stays on the page (Space must not press Back).
+        .can_focus(false)
+        .build();
+    let weak_view = view.downgrade();
+    back.connect_clicked(move |_| {
+        if let Some(view) = weak_view.upgrade() {
+            view.go_back();
+        }
+    });
+    let title = gtk::Label::builder()
+        .label("YouTube")
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(["title"])
+        .build();
+    let ip_label = gtk::Label::builder().css_classes(["dim-label"]).build();
+    let header = gtk::HeaderBar::builder().title_widget(&title).build();
+    // The desktop's button layout may start with "icon"; the icon goes after Back here.
+    if let Some(layout) = gtk::Settings::default().and_then(|s| s.gtk_decoration_layout()) {
+        header.set_decoration_layout(Some(&layout.replace("icon", "")));
+    }
+    header.pack_start(&back);
+    header.pack_start(
+        &gtk::Image::builder()
+            .icon_name(APP_ID)
+            .pixel_size(20)
+            .build(),
+    );
+    header.pack_end(&ip_label);
+
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title("YouTube")
+        .titlebar(&header)
         .default_width(width)
         .default_height(height)
         .maximized(maximized)
@@ -211,7 +248,9 @@ fn attach_window(
     // URI notifications include YouTube's pushState navigation between videos.
     // With several windows, the most recently navigated page is remembered.
     let file = last_url_file.clone();
+    let back_button = back.clone();
     view.connect_uri_notify(move |view| {
+        back_button.set_sensitive(view.can_go_back());
         if let Some(uri) = view.uri().filter(|uri| rememberable_uri(uri)) {
             save_last_url(&file, &uri);
         }
@@ -323,20 +362,23 @@ fn attach_window(
         true
     });
 
-    // Window title: page title plus the public IP, refreshed on every full page load.
-    let ip = Rc::new(RefCell::new(String::new()));
-    let (weak, shown_ip) = (window.downgrade(), ip.clone());
+    // Page title in the middle of the title bar, public IP on the right (refreshed on
+    // every full page load); the window (taskbar) title carries both.
+    let (weak, shown_ip) = (window.downgrade(), ip_label.clone());
     view.connect_title_notify(move |view| {
+        let page = page_title(view);
+        title.set_label(&page);
         if let Some(window) = weak.upgrade() {
-            window.set_title(Some(&window_title(view, &shown_ip.borrow())));
+            window.set_title(Some(&window_title(&page, &shown_ip.label())));
         }
     });
     let weak = window.downgrade();
     view.connect_load_changed(move |view, event| {
+        back.set_sensitive(view.can_go_back());
         if event != LoadEvent::Finished {
             return;
         }
-        let (weak, weak_view, ip) = (weak.clone(), view.downgrade(), ip.clone());
+        let (weak, weak_view, ip) = (weak.clone(), view.downgrade(), ip_label.clone());
         view.call_async_javascript_function(
             PUBLIC_IP_JS,
             None,
@@ -346,13 +388,13 @@ fn attach_window(
             move |result| {
                 let Ok(value) = result else { return };
                 let text = value.to_str();
-                // Only ever show a valid address in the title.
+                // Only ever show a valid address.
                 if text.parse::<IpAddr>().is_err() {
                     return;
                 }
-                *ip.borrow_mut() = text.to_string();
+                ip.set_label(&text);
                 if let (Some(window), Some(view)) = (weak.upgrade(), weak_view.upgrade()) {
-                    window.set_title(Some(&window_title(&view, &ip.borrow())));
+                    window.set_title(Some(&window_title(&page_title(&view), &text)));
                 }
             },
         );
@@ -403,13 +445,16 @@ fn attach_window(
     window
 }
 
-fn window_title(view: &WebView, ip: &str) -> String {
-    let page = view
-        .title()
+fn page_title(view: &WebView) -> String {
+    view.title()
         .filter(|title| !title.is_empty())
-        .map_or_else(|| "YouTube".to_owned(), |title| title.to_string());
+        .map_or_else(|| "YouTube".to_owned(), |title| title.to_string())
+}
+
+/// Window (taskbar) title: the page title, plus the public IP once known.
+fn window_title(page: &str, ip: &str) -> String {
     if ip.is_empty() {
-        page
+        page.to_owned()
     } else {
         format!("{page} — {ip}")
     }

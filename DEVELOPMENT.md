@@ -32,7 +32,9 @@ original day-by-day log is preserved in the git history.
 | Ctrl+Q | Closes every window (instead of `Application::quit`) | So each window runs its close request and saves |
 | Window size | Saved by the app on close (`window-size`: current `width()/height()`; previous normal size kept while maximized; nothing in fullscreen) | GTK4 does not update the default size on resize; KWin does not remember snapped sizes |
 | Window position | KWin rule from `--install`: exact app-ID match, `positionrule=4` (Remember) | Wayland apps cannot set their position |
-| Window title | Page title + public IP, fetched by the page from `https://api.ipify.org` after each full load; only a valid `IpAddr` is shown | The page's request uses WebKit's network route, which split-tunnel VPN rules may treat differently from the app process |
+| Title bar | GTK `HeaderBar` (client-side): Back button, app icon, ellipsized page title (center), IP label (`dim-label`, end). `icon` is removed from the bar's decoration layout so the icon sits after Back | KDE's server-side title bar cannot hold app buttons. GTK hides the bar in fullscreen |
+| Back button | `go_back()`; sensitivity from `can_go_back()` on every URI change and load event; `can_focus(false)` | webkit6 does not bind `BackForwardList::changed`; URI notifications also cover YouTube's pushState navigation. No focus, so Space keeps controlling the video |
+| Public IP | Fetched by the page from `https://api.ipify.org` after each full load; only a valid `IpAddr` is shown, in the bar and in the window (taskbar) title | The page's request uses WebKit's network route, which split-tunnel VPN rules may treat differently from the app process |
 | Back/forward cache | `enable_page_cache(false)` | Avoid keeping whole inactive documents |
 | Autoplay | `media_playback_requires_user_gesture(true)` | Restored videos wait for play |
 | Ads | None blocked; the page is not modified | The user has YouTube Premium; a content filter also coincided with input problems (see below) |
@@ -105,11 +107,12 @@ Measured on the development machine (Intel Iris Xe, KDE Plasma Wayland, WebKitGT
 - Memory: the YouTube page process used roughly 0.9 GiB PSS while playing (a single
   snapshot, not a benchmark). Release binary: about 480 KiB, stripped.
 - Window restore: a right-half window (frame 960 × 1042 at x = 960) closed and
-  reopened at the same frame; `window-size` held `960 1014 0` (KWin adds a 28 px
-  title bar). The video time was saved alongside.
+  reopened at the same frame; `window-size` held `960 1042 0` (with the app's own
+  title bar the saved size is the whole window). The video time was saved alongside.
+- Title bar: hidden in fullscreen and back on leaving it (KWin-scripted check).
 - Resume: closing during a video saved `…watch?v=…&t=<seconds>s` and the next launch
   opened at that time.
-- Public IP: the title showed the address seen on the page's network route.
+- Public IP: the title bar showed the address seen on the page's network route.
 
 ## Licensing and naming
 
@@ -130,3 +133,4 @@ states it is unofficial and not affiliated with Google or YouTube.
   `youtube-rs`.
 - **2026-12-04** Input freeze fixed by disabling `ThreadedScrolling`, with a test guard;
   public IP in the title; window size saved by the app and position by a KWin rule.
+- **2026-12-05** App-drawn title bar with a Back button, icon, page title and IP.

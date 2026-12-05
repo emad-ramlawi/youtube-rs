@@ -86,9 +86,11 @@ Google login, account redirects and consent URLs do not replace the saved page.
 When a window closes (close button, Ctrl+W or Ctrl+Q) on a video, the app asks the
 player for its current time and saves the URL with YouTube's start time, like
 **Copy video URL at current time** (`…watch?v=ID&t=754s`), so the next launch resumes
-there and starts playing (with sound). YouTube's player sometimes pauses itself a few
-seconds after opening; press play if it does. If the page does not answer within 0.5 s the window
-closes anyway with the plain URL. Logging out or killing the app skips this step.
+there and starts playing, with sound. If the page does not answer within 0.5 s the
+window closes anyway with the plain URL. Logging out or killing the app skips this step.
+
+Autoplay also applies to reloads and new windows. YouTube's player sometimes pauses
+itself a few seconds after opening; press play if it does (see Troubleshooting).
 
 ## Title bar and position
 
@@ -113,9 +115,9 @@ takes, so VPN split-tunnel rules that exclude `WebKitNetworkProcess` are reflect
 (a request from the app process itself could take a different route). Only a valid
 IP address is ever shown; if the lookup fails, no IP is shown.
 
-Each window's size (title bar included) and maximized state is saved by the app when it closes, in
-`~/.local/share/youtube/window-size`; a half-screen snapped window reopens at its
-full snapped size. Wayland does not let apps place their own windows, so on KDE
+Each window's size (title bar included) and maximized state is saved by the app
+when it closes, in `~/.local/share/youtube/window-size`; a half-screen snapped window
+reopens at its full snapped size. Wayland does not let apps place their own windows, so on KDE
 Plasma `--install` adds a KWin rule, **"YouTube: remember position"**, matched to the
 app ID, which restores the position. (KWin's own size memory is not used: it does not
 remember the size of snapped windows.) Rerunning `--install` updates the rule in place
@@ -128,7 +130,7 @@ and keeps your other window rules. Delete `window-size` to reset to 1200 × 800.
 | Ctrl+W | Close current window |
 | Ctrl+Q | Close all windows and quit (each saves its playback time) |
 | Ctrl+R / F5 | Reload |
-| Alt+Left / Alt+Right | Back / forward |
+| Alt+Left / Alt+Right | Back / forward (also the ← / → title-bar buttons) |
 | Alt+Home | YouTube home |
 | F11 | Toggle window fullscreen |
 | YouTube's normal shortcuts | Video controls, including `f`, `k`, arrows |
@@ -218,6 +220,15 @@ rendering-update stall described above. Check:
    diagnosis: while stuck, count `requestAnimationFrame` callbacks for one second
    (0 = stalled) and compare mouse events GTK receives with `mousemove` events the
    page receives. Details, and what was ruled out, are in [DEVELOPMENT.md](DEVELOPMENT.md).
+
+**A video opens muted.** YouTube remembers mute in its own settings. Click the
+speaker icon (or press `m`) once; YouTube saves the change and later videos open
+with sound. (Unmuting from a script is not saved by YouTube, so the app does not
+try.)
+
+**A reopened video pauses after a few seconds.** YouTube's player itself sometimes
+calls pause shortly after autoplay; it is not the app or WebKit. Press play; the
+app deliberately does not fight YouTube's player.
 
 ## Development checks
 

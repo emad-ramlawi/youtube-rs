@@ -9,7 +9,8 @@ original day-by-day log is preserved in the git history.
   required: `gtk4` 0.11 only exposes `Accessible`, which `webkit6` needs, with a
   `v4_10`+ feature). No frontend bundle, local server, IPC bridge or bundled engine.
 - All app code runs on GTK's main loop. Asynchronous steps are single callbacks:
-  reading the playback time on close, and the public-IP lookup after a page load.
+  reading the playback time on close, and, after each full page load, the
+  public-IP lookup and the autoplay check (page-side, gives up after 10 s).
   WebKit's own network, web and media processes and threads are outside the app.
 - One `NetworkSession` (persistent data/cache directories, SQLite cookie store) and
   one `WebContext` (cache model `DocumentBrowser`). New windows use WebKit *related
@@ -32,11 +33,11 @@ original day-by-day log is preserved in the git history.
 | Ctrl+Q | Closes every window (instead of `Application::quit`) | So each window runs its close request and saves |
 | Window size | Saved by the app on close (`window-size`: current `width()/height()`; previous normal size kept while maximized; nothing in fullscreen) | GTK4 does not update the default size on resize; KWin does not remember snapped sizes |
 | Window position | KWin rule from `--install`: exact app-ID match, `positionrule=4` (Remember) | Wayland apps cannot set their position |
-| Title bar | GTK `HeaderBar` (client-side): Back and Forward buttons, app icon, ellipsized page title (center), IP label (`dim-label`, end). `icon` is removed from the bar's decoration layout so the icon sits after the arrows | KDE's server-side title bar cannot hold app buttons. GTK hides the bar in fullscreen |
+| Title bar | GTK `HeaderBar` (client-side): Back and Forward buttons, app icon, ellipsized page title (center), IP label (`dim-label`, end). `icon` is removed from the bar's decoration layout so the icon sits after the arrows. The title label has no `title` style class: the Breeze theme draws that ~1.4× the system font |  KDE's server-side title bar cannot hold app buttons. GTK hides the bar in fullscreen |
 | Back/Forward buttons | `nav_button()`: `go_back()` / `go_forward()`; `update_arrows()` sets sensitivity from `can_go_back()` / `can_go_forward()` on every URI change and load event; `can_focus(false)` | webkit6 does not bind `BackForwardList::changed`; URI notifications also cover YouTube's pushState navigation. No focus, so Space keeps controlling the video |
 | Public IP | Fetched by the page from `https://api.ipify.org` after each full load; only a valid `IpAddr` is shown, in the bar and in the window (taskbar) title | The page's request uses WebKit's network route, which split-tunnel VPN rules may treat differently from the app process |
 | Back/forward cache | `enable_page_cache(false)` | Avoid keeping whole inactive documents |
-| Autoplay | `media_playback_requires_user_gesture(false)` and `WebsitePolicies` autoplay `Allow` (WebKit's default only allows muted autoplay). After each full load of a watch page, `AUTOPLAY_JS` calls the player's `playVideo()` if it is still unstarted (-1) or cued (5) | Reopened videos continue. YouTube's own autoplay does not always start. Known: YouTube's player sometimes calls `pauseVideo()` itself ~5 s after start (traced to its own code, not WebKit); left alone rather than fought |
+| Autoplay | `media_playback_requires_user_gesture(false)` and `WebsitePolicies` autoplay `Allow` (WebKit's default only allows muted autoplay). After each full load of a watch page, `AUTOPLAY_JS` calls the player's `playVideo()` if it is still unstarted (-1) or cued (5) | Reopened videos continue. YouTube's own autoplay does not always start. Known: YouTube's player sometimes calls `pauseVideo()` itself ~5 s after start (traced to its own code, not WebKit); left alone rather than fought. YouTube stores mute in `localStorage` `yt-player-volume` when it falls back to muted autoplay, and `unMute()` from a script is not persisted, so the app never touches the volume |
 | Ads | None blocked; the page is not modified | The user has YouTube Premium; a content filter also coincided with input problems (see below) |
 
 ## WebKit workarounds
@@ -113,6 +114,15 @@ Measured on the development machine (Intel Iris Xe, KDE Plasma Wayland, WebKitGT
 - Resume: closing during a video saved `…watch?v=…&t=<seconds>s` and the next launch
   opened at that time.
 - Public IP: the title bar showed the address seen on the page's network route.
+- Autoplay: after reopening, the app's audio stream was uncorked and unmuted
+  (`pactl list sink-inputs`) and the player reported state 1 (playing). Some runs
+  stayed unstarted for ~5 s before the safety net started them.
+- Self-pause: a temporary build that wrapped `HTMLMediaElement.prototype.pause`
+  recorded the stack; it came from the player's own `pauseVideo()` in YouTube's
+  `base.js`, intermittently, ~5 s after start. Not reproducible on every launch.
+- Muted start: caused once by WebKit's default muted-only autoplay, which made
+  YouTube save `muted:true`; fixed by the `Allow` policy (the saved value was reset
+  by hand).
 
 ## Licensing and naming
 
@@ -133,5 +143,5 @@ states it is unofficial and not affiliated with Google or YouTube.
   `youtube-rs`.
 - **2026-12-04** Input freeze fixed by disabling `ThreadedScrolling`, with a test guard;
   public IP in the title; window size saved by the app and position by a KWin rule.
-- **2026-12-05** App-drawn title bar with a Back button, icon, page title and IP;
-  title at the system font size; autoplay with sound on open; Forward button.
+- **2026-12-05** App-drawn title bar with Back/Forward buttons, icon, page title and
+  IP; title at the system font size; autoplay with sound on open.

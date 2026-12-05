@@ -12,9 +12,9 @@ use std::{
 };
 
 use webkit6::{
-    gdk, gio, glib, gtk, prelude::*, CacheModel, CookiePersistentStorage,
+    gdk, gio, glib, gtk, prelude::*, AutoplayPolicy, CacheModel, CookiePersistentStorage,
     HardwareAccelerationPolicy, LoadEvent, NavigationPolicyDecision, NetworkSession,
-    PolicyDecisionType, Settings, WebContext, WebView,
+    PolicyDecisionType, Settings, WebContext, WebView, WebsitePolicies,
 };
 
 const HOME: &str = "https://www.youtube.com/";
@@ -26,6 +26,17 @@ const PUBLIC_IP_JS: &str =
 /// Playback position of YouTube's main player, in seconds.
 const CURRENT_TIME_JS: &str =
     "(() => { const v = document.querySelector('#movie_player video'); return v ? v.currentTime : 0; })()";
+/// Autoplay safety net for a freshly loaded watch page: YouTube's own autoplay does
+/// not always start, leaving the player "unstarted" (-1) or "cued" (5). Waits up to
+/// 10 s for the player; a playing, buffering or paused video is left alone.
+const AUTOPLAY_JS: &str = "if (location.pathname !== '/watch') return;
+    for (let i = 0; i < 40; i++) {
+        const p = document.getElementById('movie_player');
+        const state = p && p.getPlayerState ? p.getPlayerState() : null;
+        if (state === -1 || state === 5) return p.playVideo();
+        if (state !== null) return;
+        await new Promise(resolve => setTimeout(resolve, 250));
+    }";
 
 fn main() -> Result<(), Box<dyn Error>> {
     if let Some(arg) = env::args().nth(1) {
@@ -148,7 +159,8 @@ fn open_window(app: &gtk::Application, data: &str, cache: &str) {
         .enable_page_cache(false)
         .enable_developer_extras(false)
         .javascript_can_open_windows_automatically(false)
-        .media_playback_requires_user_gesture(true)
+        // Autoplay: the restored video starts as soon as the window opens.
+        .media_playback_requires_user_gesture(false)
         .build();
     let missing: Vec<&str> = DISABLED_FEATURES
         .into_iter()
@@ -159,6 +171,7 @@ fn open_window(app: &gtk::Application, data: &str, cache: &str) {
         .web_context(&context)
         .network_session(&session)
         .settings(&settings)
+        .website_policies(&autoplay_with_sound())
         .build();
 
     let last_url_file = Rc::new(Path::new(data).join("last-url"));
@@ -217,8 +230,8 @@ fn attach_window(
     });
     let title = gtk::Label::builder()
         .label("YouTube")
+        // No "title" style class: the theme draws that larger than the system font.
         .ellipsize(gtk::pango::EllipsizeMode::End)
-        .css_classes(["title"])
         .build();
     let ip_label = gtk::Label::builder().css_classes(["dim-label"]).build();
     let header = gtk::HeaderBar::builder().title_widget(&title).build();
@@ -339,6 +352,7 @@ fn attach_window(
         let new_view = WebView::builder()
             .related_view(view)
             .settings(&settings)
+            .website_policies(&autoplay_with_sound())
             .build();
         let new_window = attach_window(&app, &new_view, last_url_file.clone());
         let weak = new_window.downgrade();
@@ -378,6 +392,16 @@ fn attach_window(
         if event != LoadEvent::Finished {
             return;
         }
+        // Full loads only: on open, reload and new windows. YouTube's in-page
+        // navigation between videos autoplays by itself.
+        view.call_async_javascript_function(
+            AUTOPLAY_JS,
+            None,
+            None,
+            None,
+            gio::Cancellable::NONE,
+            |_| {},
+        );
         let (weak, weak_view, ip) = (weak.clone(), view.downgrade(), ip_label.clone());
         view.call_async_javascript_function(
             PUBLIC_IP_JS,
@@ -443,6 +467,13 @@ fn attach_window(
     });
     window.add_controller(keys);
     window
+}
+
+/// WebKit's default lets videos autoplay only when muted.
+fn autoplay_with_sound() -> WebsitePolicies {
+    WebsitePolicies::builder()
+        .autoplay(AutoplayPolicy::Allow)
+        .build()
 }
 
 fn page_title(view: &WebView) -> String {

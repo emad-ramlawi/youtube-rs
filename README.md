@@ -13,7 +13,7 @@ WebKitGTK 6.0 engine on GTK4: native Wayland/X11 windows, no tabs or address bar
 
 - GPU-accelerated rendering and hardware video decoding (VA-API via GStreamer).
 - YouTube-only: other sites and downloads are blocked; Google sign-in works in-app.
-- Reopens the last page, and the last video **at the second you stopped**.
+- Reopens the last page, and the last video **at the second you stopped**, playing.
 - Right-click → **Open Link in New Window** opens another app window.
 - Title bar with a **Back button**, app icon, page title, and your **public IP**
   (as seen on the app's own network route).
@@ -86,7 +86,8 @@ Google login, account redirects and consent URLs do not replace the saved page.
 When a window closes (close button, Ctrl+W or Ctrl+Q) on a video, the app asks the
 player for its current time and saves the URL with YouTube's start time, like
 **Copy video URL at current time** (`…watch?v=ID&t=754s`), so the next launch resumes
-there; press play to continue. If the page does not answer within 0.5 s the window
+there and starts playing (with sound). YouTube's player sometimes pauses itself a few
+seconds after opening; press play if it does. If the page does not answer within 0.5 s the window
 closes anyway with the plain URL. Logging out or killing the app skips this step.
 
 ## Title bar and position
